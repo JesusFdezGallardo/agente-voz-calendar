@@ -12,20 +12,30 @@ const MODELO =
   PROVEEDOR === "claude" ? process.env.ANTHROPIC_MODELO || "claude-haiku-5-5"
   : PROVEEDOR === "gemini" ? process.env.GEMINI_MODELO || "gemini-3.8-flash"
   : process.env.OLLAMA_MODELO || "llama3.1";
-const RESPALDO = process.env.GEMINI_RESPALDO || "gemini-3.5-flash";
+// Prueba real (tienda): con 3.8 y 3.5 saturados a la vez solo contestaba 3.5-flash-lite. Se prueban en orden.
+const RESPALDOS = (process.env.GEMINI_RESPALDO || "gemini-3.5-flash,gemini-3.5-flash-lite").split(",").map((m) => m.trim()).filter(Boolean);
 const RESPALDO_CLAUDE = process.env.ANTHROPIC_RESPALDO || "claude-sonnet-5-5";
 const ZONA = "Europe/Madrid";
 
 // Cuanto se espera a cada modelo. Hallazgo de la primera prueba real: con Gemini saturado, el principal daba 503 y el
 // de respaldo tardo 50 s en contestar "hola"; con 20 s para todos se cortaba siempre. El respaldo espera mas (es la
-// ultima oportunidad) y Ollama mas aun (la primera frase carga el modelo en memoria).
-export const ESPERA = { principal: 20_000, respaldo: 60_000, local: 90_000 };
+// ultima oportunidad) y Ollama mas aun (la primera frase carga el modelo en memoria). Con dos respaldos de Gemini,
+// 30 s cada uno: en el peor caso ~80 s y no ~140 s.
+export const ESPERA = { principal: 20_000, respaldo: 30_000, local: 90_000 };
+
+// Todos los modelos de Gemini saturados o mudos: el usuario oye lo mismo que con un corte por tiempo
+export class ErrorSaturado extends Error {
+  constructor() {
+    super("Gemini: todos los modelos saturados");
+    this.name = "ErrorSaturado";
+  }
+}
 
 // Lo que ve y oye el usuario cuando el LLM falla: en espanol y diciendo que hacer, nunca "TimeoutError" en ingles.
 export function errorLegible(e: unknown, proveedor = PROVEEDOR): string {
   const nombre = (e as Error)?.name;
   const m = (e as Error)?.message ?? String(e);
-  if (nombre === "TimeoutError" || nombre === "AbortError") {
+  if (nombre === "TimeoutError" || nombre === "AbortError" || nombre === "ErrorSaturado") {
     if (proveedor === "ollama") return "El modelo local tarda demasiado. ¿Está Ollama abierto y el modelo descargado?";
     return `${proveedor === "claude" ? "Claude" : "Gemini"} está saturado y no ha contestado a tiempo. Prueba otra vez en un momento.`;
   }
@@ -159,10 +169,24 @@ async function conGemini(texto: string, contexto?: string): Promise<Intencion> {
   });
   // Hallazgo S4: en la capa gratuita, un 503 "high demand" de vez en cuando. Un reintento y, si sigue, el modelo de
   // respaldo (tambien gratuito). El 429 (limite por minuto) NO se reintenta: seria gastar mas cupo.
+  // Prueba real: el principal tambien puede quedarse mudo (sin 503): un corte por tiempo pasa al siguiente modelo.
+  const intentar = async (m: string) => {
+    try {
+      return await pedir(m);
+    } catch (e) {
+      if ((e as Error)?.name === "TimeoutError") return null;
+      throw e;
+    }
+  };
   let modelo = MODELO;
-  let r = await pedir(modelo);
-  if (r.status === 503) { await new Promise((ok) => setTimeout(ok, 1500)); r = await pedir(modelo); }
-  if (r.status === 503) { modelo = RESPALDO; r = await pedir(modelo); }
+  let r = await intentar(modelo);
+  if (r?.status === 503) { await new Promise((ok) => setTimeout(ok, 1500)); r = await intentar(modelo); }
+  for (const m of RESPALDOS) {
+    if (r && r.status !== 503) break;
+    modelo = m;
+    r = await intentar(m);
+  }
+  if (!r || r.status === 503) throw new ErrorSaturado();
   const datos = await r.json();
   if (!r.ok) throw new Error(r.status === 429 ? "Gemini: limite de la capa gratuita alcanzado, espera un minuto" : `Gemini respondio ${r.status}: ${datos.error?.message ?? ""}`);
   const partes: { text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }[] = datos.candidates?.[0]?.content?.parts ?? [];

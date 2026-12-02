@@ -25,9 +25,9 @@ test("cualquier otro error conserva su motivo", () => {
     "No he podido hacerlo: Gemini: limite de la capa gratuita alcanzado, espera un minuto");
 });
 
-test("el respaldo espera mas que el principal (Gemini saturado tardo 50 s en contestar)", () => {
+test("el respaldo espera mas que el principal, pero con dos respaldos no mas de 30 s cada uno", () => {
   assert.ok(ESPERA.respaldo > ESPERA.principal);
-  assert.ok(ESPERA.respaldo >= 55_000);
+  assert.ok(ESPERA.respaldo <= 30_000, "peor caso ~80 s, no ~140 s");
   assert.ok(ESPERA.local >= ESPERA.respaldo, "Ollama carga el modelo en la primera frase");
 });
 
@@ -41,7 +41,47 @@ test("503 en el principal y corte en el respaldo: error legible, no TimeoutError
   }) as typeof fetch;
   try {
     await assert.rejects(interpretar("que tengo hoy"), (e: Error) => errorLegible(e, "gemini").startsWith("Gemini está saturado"));
-    assert.equal(modelos.length, 3, "principal, reintento y respaldo");
-    assert.notEqual(modelos[2], modelos[0]);
+    assert.equal(modelos.length, 4, "principal, reintento y los dos respaldos");
+    assert.equal(new Set(modelos.slice(1)).size, 3);
   } finally { globalThis.fetch = original; }
+});
+
+// Simula Gemini: cada llamada consume una respuesta (la ultima se repite). "corte" = el modelo no contesta.
+function simularGemini(respuestas: (number | "corte" | "ok")[]) {
+  const original = globalThis.fetch;
+  const modelos: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    modelos.push(String(url).split("/models/")[1].split(":")[0]);
+    const r = respuestas[Math.min(modelos.length - 1, respuestas.length - 1)];
+    if (r === "corte") throw corte();
+    if (r === "ok") return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ functionCall: { name: "listar_eventos", args: { desde: "2030-01-01", hasta: "2030-01-01" } } }] } }] }), { status: 200 });
+    return new Response(JSON.stringify({ error: { message: "high demand" } }), { status: r });
+  }) as typeof fetch;
+  return { modelos, restaurar: () => { globalThis.fetch = original; } };
+}
+
+test("el principal no contesta a tiempo (prueba real: gemini-3.8-flash mudo): pasa al respaldo", async () => {
+  const g = simularGemini(["corte", "ok"]);
+  try {
+    assert.equal((await interpretar("que tengo hoy")).accion, "listar_eventos");
+    assert.equal(g.modelos.length, 2);
+    assert.notEqual(g.modelos[1], g.modelos[0]);
+  } finally { g.restaurar(); }
+});
+
+test("principal y primer respaldo saturados (prueba real): contesta gemini-3.5-flash-lite", async () => {
+  const g = simularGemini([503, 503, 503, "ok"]);
+  try {
+    const i = await interpretar("que tengo hoy");
+    assert.equal(i.accion, "listar_eventos");
+    assert.equal(i.modelo, "gemini-3.5-flash-lite");
+  } finally { g.restaurar(); }
+});
+
+test("todos saturados: mensaje de saturado, no 'respondio 503'", async () => {
+  const g = simularGemini([503]);
+  try {
+    const e = await interpretar("que tengo hoy").catch((x) => x);
+    assert.equal(errorLegible(e, "gemini"), "Gemini está saturado y no ha contestado a tiempo. Prueba otra vez en un momento.");
+  } finally { g.restaurar(); }
 });

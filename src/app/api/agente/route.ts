@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { procesar } from "@/lib/agente";
+import { errorLegible } from "@/lib/intencion";
 import { COOKIE, escribirEstado, leerEstado } from "@/lib/sesion";
 
 // POST /api/agente  { texto }  ->  el turno completo: intencion, correcciones, llamada al MCP, resultado y respuesta.
@@ -18,8 +19,6 @@ export async function POST(req: NextRequest) {
     res.cookies.set(COOKIE, escribirEstado(estado), { httpOnly: true, sameSite: "lax", secure: !!process.env.VERCEL, maxAge: 30 * 60, path: "/" });
     return res;
   } catch (e) {
-    const m = (e as Error).message;
-    const local = (process.env.LLM || "gemini") === "ollama" && /ollama|fetch failed/i.test(m);
-    return NextResponse.json({ error: local ? "El modelo no responde. ¿Está Ollama abierto?" : `No he podido hacerlo: ${m}` }, { status: 503 });
+    return NextResponse.json({ error: errorLegible(e) }, { status: 503 });
   }
 }

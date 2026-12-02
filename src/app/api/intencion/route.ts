@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { interpretar } from "@/lib/intencion";
+import { errorLegible, interpretar } from "@/lib/intencion";
 import { responder } from "@/lib/respuesta";
 
 // POST /api/intencion  { texto }  ->  { intencion, respuesta }   (no ejecuta nada en el calendario)
@@ -13,6 +13,6 @@ export async function POST(req: NextRequest) {
     const intencion = await interpretar(texto);
     return NextResponse.json({ intencion, respuesta: responder(intencion) });
   } catch (e) {
-    return NextResponse.json({ error: `El modelo no responde: ${(e as Error).message}` }, { status: 503 });
+    return NextResponse.json({ error: errorLegible(e) }, { status: 503 });
   }
 }

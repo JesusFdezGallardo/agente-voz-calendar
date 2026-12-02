@@ -16,6 +16,23 @@ const RESPALDO = process.env.GEMINI_RESPALDO || "gemini-3.5-flash";
 const RESPALDO_CLAUDE = process.env.ANTHROPIC_RESPALDO || "claude-sonnet-5-5";
 const ZONA = "Europe/Madrid";
 
+// Cuanto se espera a cada modelo. Hallazgo de la primera prueba real: con Gemini saturado, el principal daba 503 y el
+// de respaldo tardo 50 s en contestar "hola"; con 20 s para todos se cortaba siempre. El respaldo espera mas (es la
+// ultima oportunidad) y Ollama mas aun (la primera frase carga el modelo en memoria).
+export const ESPERA = { principal: 20_000, respaldo: 60_000, local: 90_000 };
+
+// Lo que ve y oye el usuario cuando el LLM falla: en espanol y diciendo que hacer, nunca "TimeoutError" en ingles.
+export function errorLegible(e: unknown, proveedor = PROVEEDOR): string {
+  const nombre = (e as Error)?.name;
+  const m = (e as Error)?.message ?? String(e);
+  if (nombre === "TimeoutError" || nombre === "AbortError") {
+    if (proveedor === "ollama") return "El modelo local tarda demasiado. ¿Está Ollama abierto y el modelo descargado?";
+    return `${proveedor === "claude" ? "Claude" : "Gemini"} está saturado y no ha contestado a tiempo. Prueba otra vez en un momento.`;
+  }
+  if (proveedor === "ollama" && /ollama|fetch failed|ECONNREFUSED/i.test(m)) return "El modelo no responde. ¿Está Ollama abierto?";
+  return `No he podido hacerlo: ${m}`;
+}
+
 export type Intencion = {
   accion: string | null;                  // crear_evento, listar_eventos... o null si no es del calendario
   parametros: Record<string, unknown>;
@@ -78,7 +95,7 @@ async function conClaude(texto: string, contexto?: string): Promise<Intencion> {
       tool_choice: { type: "auto" },
       messages: [{ role: "user", content: texto }],
     }),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(modelo === MODELO ? ESPERA.principal : ESPERA.respaldo),
   });
   let modelo = MODELO;
   let r = await pedir(modelo);
@@ -109,6 +126,7 @@ async function conOllama(texto: string, contexto?: string): Promise<Intencion> {
         { role: "user", content: texto },
       ],
     }),
+    signal: AbortSignal.timeout(ESPERA.local),
   });
   if (!r.ok) throw new Error(`Ollama respondio ${r.status}`);
   const datos = await r.json();
@@ -137,7 +155,7 @@ async function conGemini(texto: string, contexto?: string): Promise<Intencion> {
       // de pensamiento cuentan dentro de maxOutputTokens. Con 200 se quedaba sin sitio y devolvia una respuesta vacia.
       generationConfig: { temperature: 0, maxOutputTokens: 2048 },
     }),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(modelo === MODELO ? ESPERA.principal : ESPERA.respaldo),
   });
   // Hallazgo S4: en la capa gratuita, un 503 "high demand" de vez en cuando. Un reintento y, si sigue, el modelo de
   // respaldo (tambien gratuito). El 429 (limite por minuto) NO se reintenta: seria gastar mas cupo.

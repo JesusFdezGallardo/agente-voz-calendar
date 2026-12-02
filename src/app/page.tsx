@@ -6,10 +6,12 @@ export const dynamic = "force-dynamic";
 
 // Lo que corre en cada etapa depende de donde este desplegado (local o Vercel)
 const LLM = process.env.LLM || "gemini";
+// La cabecera dice el proveedor que de verdad se usa (antes ponia "Claude" aunque fuera Gemini u Ollama)
+const NOMBRE_LLM = LLM === "claude" ? "Claude" : LLM === "gemini" ? "Gemini" : "Ollama";
 const ETAPAS = [
   { n: 1, nombre: "Captura", detalle: "Navegador · MediaRecorder" },
   { n: 2, nombre: "Transcripción", detalle: process.env.NEXT_PUBLIC_STT === "navegador" ? "Whisper base · en tu navegador" : "Whisper local · 16 kHz mono" },
-  { n: 3, nombre: "Intención", detalle: LLM === "claude" ? `${process.env.ANTHROPIC_MODELO || "claude-haiku-5-5"} · tool use` : LLM === "gemini" ? `${process.env.GEMINI_MODELO || "gemini-3.8-flash"} · tools` : "llama3.1 · tools" },
+  { n: 3, nombre: "Intención", detalle: LLM === "claude" ? `${process.env.ANTHROPIC_MODELO || "claude-haiku-5-5"} · tool use` : LLM === "gemini" ? `${process.env.GEMINI_MODELO || "gemini-3.8-flash"} · tools` : `${process.env.OLLAMA_MODELO || "llama3.1"} · tools · local` },
   { n: 4, nombre: "Acción", detalle: "MCP · confirmación · frenos" },
   { n: 5, nombre: "Respuesta", detalle: "Texto + voz" },
 ];
@@ -33,7 +35,7 @@ export default async function Inicio() {
   const hoy = new Date().toLocaleDateString("es-ES", { timeZone: ZONA, weekday: "long", day: "numeric", month: "long" });
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 font-sans text-slate-800 sm:px-6 sm:py-10">
-      <p className="text-sm font-semibold uppercase tracking-widest text-indigo-600">Agente de voz · Claude + MCP</p>
+      <p className="text-sm font-semibold uppercase tracking-widest text-indigo-600">Agente de voz · {NOMBRE_LLM} + MCP</p>
       <h1 className="mt-1 text-3xl font-bold">Tu asistente de calendario</h1>
       <p className="mt-2 text-slate-600">Hablas, te entiende y, cuando le dices que sí, lo hace en tu calendario. Si duda, te pregunta.</p>
 

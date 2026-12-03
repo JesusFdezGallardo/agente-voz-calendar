@@ -59,11 +59,21 @@ export function revisarMasivo(texto: string): Freno | null {
   return null;
 }
 
-// 4 · La CONFIRMACION: solo un si claro y corto vale como si. "si puedes, mueve..." NO es una confirmacion
+// 4 · La CONFIRMACION: solo un si claro y corto vale como si. "si puedes, mueve..." NO es una confirmacion.
+// Revision 2026-12-03: antes bastaba con EMPEZAR por "si" (y 5 palabras o menos), y "si pero a las once" ejecutaba la
+// hora original. Ahora TODAS las palabras tienen que ser de confirmacion: si hay un matiz, no es un si (el host lo
+// trata como orden nueva y avisa de que deja lo pendiente sin hacer).
+const PALABRAS_SI = new Set([
+  "si", "vale", "ok", "okay", "confirmo", "confirmado", "confirmalo", "adelante", "hazlo", "claro", "correcto",
+  "de", "acuerdo", "perfecto", "venga", "por", "favor", "gracias", "ya",
+]);
+const EMPIEZA_SI = /^(si|vale|ok|okay|confirmo|confirmado|confirmalo|adelante|hazlo|claro|correcto|de acuerdo|perfecto|venga)\b/;
+
 export function esAfirmacion(texto: string): boolean {
   const t = sinTildes(texto).replace(/[^a-z ]/g, " ").trim();
-  if (t.split(/\s+/).length > 5) return false;
-  return /^(si|vale|ok|okay|confirmo|confirmado|adelante|hazlo|claro|correcto|de acuerdo|perfecto)\b/.test(t) && !esNegacion(texto);
+  const palabras = t.split(/\s+/);
+  if (palabras.length > 5) return false;
+  return EMPIEZA_SI.test(t) && palabras.every((p) => PALABRAS_SI.has(p)) && !esNegacion(texto);
 }
 
 export function esNegacion(texto: string): boolean {

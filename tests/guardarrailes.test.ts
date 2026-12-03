@@ -40,3 +40,12 @@ test("solo un si claro vale como confirmacion", () => {
   assert.ok(esNegacion("No. Cancela."));
   assert.ok(!esNegacion("Sí, confirmado."));
 });
+
+// Revision 2026-12-03: con "empieza por si y tiene 5 palabras o menos", un si con matices ejecutaba lo ORIGINAL
+test("un si con matices o correcciones no es una confirmacion", () => {
+  for (const si of ["Sí, sí.", "De acuerdo", "Vale, gracias", "Sí, por favor", "Sí, confírmalo", "Perfecto, adelante"])
+    assert.ok(esAfirmacion(si), si);
+  for (const no of ["sí pero a las once", "sí, pero mejor el viernes", "si puedes mover la reunión", "sí, no, espera",
+                    "vale pero cambia el título", "sí, a las cinco", "ok, y otra para el lunes"])
+    assert.ok(!esAfirmacion(no), no);
+});

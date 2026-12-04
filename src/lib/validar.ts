@@ -3,7 +3,8 @@
 // y "la reunion del jueves" inventada para "muevela a mas tarde". Sin imports: node lo ejecuta tal cual.
 
 const ZONA = "Europe/Madrid";
-const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
+// Con tilde para leerlos ("el sábado 05"); para comparar con lo que dice el usuario se pasan por sinTildes
+const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const VACIAS = new Set(["el", "la", "los", "las", "de", "del", "con", "a", "al", "en", "mi", "una", "un", "que", "por", "favor", "y", "o", "lo", "le"]);
 
 // "Reunión" -> "reunion": para comparar sin que importen tildes ni mayusculas
@@ -35,9 +36,13 @@ export function fechaDelTexto(texto: string, hoy = hoyEnMadrid()): string | null
   if (/pasado manana/.test(t)) return sumarDias(hoy, 2);
   if (/(^|[^e] )manana/.test(t.replace(/de la manana/g, ""))) return sumarDias(hoy, 1); // "de la manana" es por la manana
   if (/\bhoy\b/.test(t)) return hoy;
+  // "ayer" tambien se calcula: si no, la fecha del LLM se descartaba por inventada y en vez del freno
+  // "Eso seria en el pasado" el agente preguntaba "¿Que dia?" (hallazgo en Vercel, 2026-12-04)
+  if (/\banteayer\b/.test(t)) return sumarDias(hoy, -2);
+  if (/\bayer\b/.test(t)) return sumarDias(hoy, -1);
   const hoyN = new Date(`${hoy}T12:00:00Z`).getUTCDay();
   for (let i = 0; i < 7; i++) {
-    if (new RegExp(`\\b${DIAS[i]}\\b`).test(t)) return sumarDias(hoy, (i - hoyN + 7) % 7 || 7); // el proximo, nunca hoy
+    if (new RegExp(`\\b${sinTildes(DIAS[i])}\\b`).test(t)) return sumarDias(hoy, (i - hoyN + 7) % 7 || 7); // el proximo, nunca hoy
   }
   return null;
 }

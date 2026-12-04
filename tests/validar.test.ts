@@ -1,7 +1,7 @@
 // Tests de la validacion en codigo (S3), con los fallos reales de la S2 como casos
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eventoDelTexto, fechaDelTexto, horaDelTexto, mencionaHora, normalizar, repararTitulo } from "../src/lib/validar.ts";
+import { diaSemana, eventoDelTexto, fechaDelTexto, horaDelTexto, mencionaHora, normalizar, repararTitulo } from "../src/lib/validar.ts";
 
 const HOY = "2026-09-27"; // domingo
 
@@ -9,6 +9,19 @@ test("el jueves es jueves (llama3.1 dijo miercoles 30)", () => {
   assert.equal(fechaDelTexto("mueve la reunión del jueves a las cinco", HOY), "2026-10-01");
   assert.equal(fechaDelTexto("crea una reunión mañana a las 10", HOY), "2026-09-28");
   assert.equal(fechaDelTexto("a las diez de la mañana", HOY), null); // "de la manana" no es "manana"
+});
+
+test("ayer y anteayer se calculan (hallazgo en Vercel: 'crea una cita ayer' preguntaba '¿Qué día?' en vez de frenar)", () => {
+  assert.equal(fechaDelTexto("crea una cita ayer a las cinco", HOY), "2026-09-26");
+  assert.equal(fechaDelTexto("¿qué tuve anteayer?", HOY), "2026-09-25");
+});
+
+test("los días se escriben con tilde para leerlos y se comparan sin ella", () => {
+  assert.equal(diaSemana("2026-10-03"), "sábado");
+  assert.equal(diaSemana("2026-09-30"), "miércoles");
+  assert.equal(diaSemana("2026-10-01"), "jueves");
+  assert.equal(fechaDelTexto("borra la cita del sábado", HOY), "2026-10-03");
+  assert.equal(fechaDelTexto("muévela al miercoles", HOY), "2026-09-30");
 });
 
 test("horas dichas y horas inventadas", () => {

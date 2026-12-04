@@ -76,7 +76,7 @@ export async function buscar(descripcion: string): Promise<Evento[]> {
   const puntua = (e: Evento) => {
     const t = sinTildes(e.titulo);
     const propias = palabras.filter((w) => t.includes(w)).length;
-    const dia = d.includes(diaSemana(fechaDe(e)));
+    const dia = d.includes(sinTildes(diaSemana(fechaDe(e))));
     const tipo = (/reunion/.test(d) && /reunion/.test(t)) || (/cita/.test(d) && /cita/.test(t));
     if (!propias && !(dia && tipo)) return 0;
     return propias * 2 + (dia ? 2 : 0) + (tipo ? 1 : 0);

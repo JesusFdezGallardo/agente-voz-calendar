@@ -46,3 +46,6 @@ next-env.d.ts
 
 # registro local de acciones del agente (S4): puede contener titulos de tus eventos
 /logs/
+
+# Configuración del editor (JetBrains)
+.idea/
